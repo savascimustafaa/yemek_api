@@ -13,7 +13,9 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 app = Flask(__name__)
 
 HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7',
 }
 
 TR_TZ = timezone(timedelta(hours=3))
@@ -112,8 +114,15 @@ def parse_abb_menu_html(html, now=None):
 def get_abb_menu():
     try:
         url = 'https://sosyalhizmetler.ankara.bel.tr/hizmetler/genclik-sofralari'
-        response = requests.get(url, headers=HEADERS, verify=False, timeout=15)
-        response.raise_for_status()
+        response = requests.get(url, headers=HEADERS, verify=False, timeout=25)
+        if response.status_code != 200:
+            print(
+                f"ABB HTTP Hatası: status={response.status_code}, "
+                f"server={response.headers.get('Server')}, "
+                f"cf_mitigated={response.headers.get('cf-mitigated')}",
+                flush=True,
+            )
+            response.raise_for_status()
         response.encoding = 'utf-8'
 
         now = get_turkey_now()
@@ -125,7 +134,7 @@ def get_abb_menu():
             "meals": meals,
         }
     except Exception as e:
-        print(f"ABB Menü Hatası: {e}")
+        print(f"ABB Menü Hatası: {type(e).__name__}: {e}", flush=True)
         return {
             "sourceName": "ABB Gençlik Sofrası",
             "date": get_current_date(),
@@ -137,7 +146,7 @@ def get_abb_menu():
 def get_cankaya_menu():
     try:
         url = 'https://www.cankaya.bel.tr/sayfalar/menulerimiz'
-        response = requests.get(url, headers=HEADERS, verify=False, timeout=15)
+        response = requests.get(url, headers=HEADERS, verify=False, timeout=25)
         response.raise_for_status()
         response.encoding = 'utf-8'
 
@@ -163,7 +172,7 @@ def get_cankaya_menu():
             "meals": [final_link] if final_link else ["Link bulunamadı."],
         }
     except Exception as e:
-        print(f"Çankaya Menü Hatası: {e}")
+        print(f"Çankaya Menü Hatası: {type(e).__name__}: {e}", flush=True)
         return {
             "sourceName": "Çankaya Gençlik Sofrası",
             "date": "Haftalık Görsel",
@@ -171,7 +180,15 @@ def get_cankaya_menu():
         }
 
 
-# --- API UÇ NOKTASI ---
+# --- API UÇ NOKTALARI ---
+@app.route('/')
+def index():
+    return jsonify({
+        "status": "ok",
+        "endpoints": ["/api/menus"],
+    })
+
+
 @app.route('/api/menus')
 def get_menus():
     results = [
